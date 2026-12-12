@@ -91,9 +91,6 @@ private struct FontListView: View {
 		let clock = store.config.clock
 		Form {
 			Section {
-				Button("Clock", systemImage: "chevron.backward") { dismiss() }
-			}
-			Section {
 				ForEach(ClockFontDesign.allCases) { font in
 					Button {
 						store.config.clock.fontDesign = font
@@ -117,7 +114,16 @@ private struct FontListView: View {
 			}
 		}
 		.sensoryFeedback(.selection, trigger: clock.fontDesign)
-		.contentMargins(.top, 16, for: .scrollContent)
+		.safeAreaBar(edge: .top) {
+			HStack {
+				Button("Clock", systemImage: "chevron.backward") { dismiss() }
+					.buttonStyle(.glass)
+				Spacer()
+			}
+			.padding(.horizontal)
+			.padding(.vertical, 6)
+		}
+		.contentMargins(.top, 8, for: .scrollContent)
 		.toolbar(.hidden, for: .navigationBar)
 	}
 }

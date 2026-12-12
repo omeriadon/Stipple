@@ -97,11 +97,10 @@ struct DitherSurface: View {
 			.onChange(of: isTouching) { _, touching in
 				if !touching { engine.setTouch(nil) }
 			}
-			// Always On: the field coasts to a stop (in the engine) while the surface drops to its dim level. This is
-			// deliberately not animated: Always On redraws about once a second, so a fade is sampled coarsely and can sit
-			// at an in-between brightness for seconds before landing.
+			// Always On: the field coasts to a stop (in the engine) while the surface drops to its dim level. Only waking
+			// fades (slowly): Always On stops rendering after the first frame of an animation, so dimming is instant.
 			.opacity(awake || !dimsInAlwaysOn ? 1 : Double(settings.alwaysOnBrightness))
-			.transaction(value: awake) { $0.animation = nil }
+			.transaction(value: awake) { $0.animation = awake ? .easeInOut(duration: 1.6) : nil }
 			.onChange(of: settings, initial: true) { _, value in engine.setSettings(value) }
 			.onChange(of: awake, initial: true) { _, value in engine.isAwake = value }
 			.onChange(of: reduceMotion, initial: true) { _, value in engine.reduceMotion = value }
@@ -152,6 +151,10 @@ struct ClockFace: View {
 	let dimmed: Bool
 	var parts: Parts = .all
 
+	/// The last time shown while awake. A plain box (not state) so recording it never triggers a redraw.
+	private final class Held { var date = Date.now }
+	@State private var held = Held()
+
 	private var showsTime: Bool { parts != .extras }
 	private var showsExtras: Bool { parts != .time }
 	/// Inside a mask (Window), the time is pure shape: no shadow, no glass.
@@ -169,10 +172,15 @@ struct ClockFace: View {
 
 	var body: some View {
 		// Anchored to the start of the minute so ticks land exactly on the boundary. Always On updates once a minute.
+		// Always On drops to one update a minute, and the new schedule re-delivers the start of the minute (seconds 00).
+		// So the seconds shown are held at the last awake value while it blurs out.
 		TimelineView(.periodic(from: Self.minuteStart, by: settings.showSeconds && !dimmed ? 1 : 60)) { context in
+			let _ = { if !dimmed { held.date = context.date } }()
 			docked(content(for: context.date))
 		}
-		.animation(.smooth(duration: 0.6), value: dimmed)
+		// Only waking animates. Going into Always On the system stops rendering after the first frame of an animation,
+		// which left the seconds frozen and visible, so that direction is applied instantly.
+		.transaction(value: dimmed) { $0.animation = dimmed ? nil : .smooth(duration: 0.6) }
 	}
 
 	/// Spacers fill every side except the docked ones, so the block sits against its dock (inset from the edge) and
@@ -224,7 +232,7 @@ struct ClockFace: View {
 	}
 
 	/// In Always On the seconds blur and fade out (they keep their space, so nothing shifts) and return on wake.
-	private func seconds(_ date: Date) -> String { Self.string(date, "ss") }
+	private func seconds(_ date: Date) -> String { Self.string(dimmed ? held.date : date, "ss") }
 
 	@ViewBuilder
 	private func time(for date: Date) -> some View {
